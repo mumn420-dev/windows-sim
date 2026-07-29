@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Windows Basics — Learn by Doing</title>
+<style>
+  :root{
+    --win-blue:#0078D4;
+    --win-blue-dark:#005A9E;
+    --accent:#60CDFF;
+    --surface: rgba(255,255,255,.78);
+    --surface-solid:#F3F3F3;
+    --taskbar-bg: rgba(238,241,245,.82);
+    --text:#1B1B1B;
+    --text-secondary:#5E5E5E;
+    --radius:10px;
+    --shadow: 0 8px 28px rgba(0,0,0,.22);
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:"Segoe UI","Segoe UI Variable",system-ui,-apple-system,sans-serif;color:var(--text);}
+  #app{position:relative;width:100%;height:100vh;background:
+      radial-gradient(circle at 15% 20%, #4d7cc7 0%, transparent 45%),
+      radial-gradient(circle at 85% 15%, #7b5ea7 0%, transparent 50%),
+      radial-gradient(circle at 50% 90%, #2fa39b 0%, transparent 55%),
+      linear-gradient(160deg,#1e3a5f 0%, #2b4d7a 35%, #3a5f8a 60%, #1e3a5f 100%);
+    transition:filter .4s;
+  }
+  #app.dark{filter:brightness(.75) saturate(.9);}
+
+  /* ---------- desktop icons ---------- */
+  #desktop-icons{position:absolute;top:16px;left:16px;display:flex;flex-direction:column;gap:6px;z-index:1;}
+  .d-icon{width:84px;padding:8px 4px;border-radius:6px;text-align:center;cursor:pointer;user-select:none;}
+  .d-icon:hover, .d-icon.selected{background:rgba(255,255,255,.18);}
+  .d-icon .glyph{font-size:34px;line-height:1;display:block;margin-bottom:4px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.4));}
+  .d-icon .lbl{font-size:12px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7);word-break:break-word;}
+  .d-icon input.rename{width:100%;font-size:12px;text-align:center;border:1px solid var(--win-blue);border-radius:2px;}
+
+  /* ---------- quest panel ---------- */
+  #quest{position:absolute;top:16px;right:16px;width:300px;max-height:calc(100vh - 96px);
+    background:var(--surface);backdrop-filter:blur(20px);border-radius:var(--radius);
+    box-shadow:var(--shadow);z-index:500;display:flex;flex-direction:column;overflow:hidden;
+    border:1px solid rgba(255,255,255,.4);}
+  #quest header{padding:14px 16px 10px;border-bottom:1px solid rgba(0,0,0,.08);}
+  #quest header h1{font-size:15px;margin:0 0 6px;font-weight:600;}
+  #progress-track{height:6px;background:rgba(0,0,0,.1);border-radius:3px;overflow:hidden;}
+  #progress-fill{height:100%;width:0%;background:linear-gradient(90deg,var(--win-blue),var(--accent));transition:width .35s;}
+  #progress-label{font-size:11px;color:var(--text-secondary);margin-top:4px;}
+  #quest-list{overflow-y:auto;padding:8px 8px 12px;flex:1;}
+  .quest-item{display:flex;gap:8px;padding:8px 8px;border-radius:8px;align-items:flex-start;}
+  .quest-item.active{background:rgba(0,120,212,.1);}
+  .quest-item .chk{width:18px;height:18px;border-radius:50%;border:2px solid var(--win-blue);flex:none;margin-top:1px;
+    display:flex;align-items:center;justify-content:center;font-size:11px;color:#fff;}
+  .quest-item.done .chk{background:var(--win-blue);}
+  .quest-item.done .t{text-decoration:line-through;color:var(--text-secondary);}
+  .quest-item .t{font-size:12.5px;line-height:1.35;}
+  .quest-item .hint{font-size:11px;color:var(--text-secondary);margin-top:2px;}
+  #finale{display:none;padding:14px 16px;font-size:12.5px;line-height:1.5;border-top:1px solid rgba(0,0,0,.08);}
+
+  /* pulsing highlight for whatever the current target is */
+  .quest-target{position:relative;z-index:600 !important;}
+  .quest-target::after{content:"";position:absolute;inset:-5px;border-radius:10px;
+    box-shadow:0 0 0 2px var(--win-blue), 0 0 14px 4px rgba(0,120,212,.75);
+    pointer-events:none;animation:pulse 1.4s ease-in-out infinite;}
+  @keyframes pulse{0%,100%{opacity:.55;}50%{opacity:1;}}
+
+  /* ---------- toast ---------- */
+  #toast{position:absolute;left:50%;top:70px;transform:translateX(-50%) translateY(-12px);
+    background:#1f1f1f;color:#fff;padding:10px 16px;border-radius:8px;font-size:13px;
+    box-shadow:var(--shadow);z-index:2000;opacity:0;transition:all .35s;pointer-events:none;}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
+  /* ---------- context menu ---------- */
+  #ctx-menu{position:absolute;z-index:1500;background:var(--surface);backdrop-filter:blur(24px);
+    border-radius:8px;box-shadow:var(--shadow);padding:5px;min-width:200px;display:none;
+    border:1px solid rgba(255,255,255,.5);font-size:13px;}
+  .ctx-row{padding:7px 10px;border-radius:5px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;position:relative;}
+  .ctx-row:hover{background:rgba(0,0,0,.06);}
+  .ctx-row.disabled{color:#aaa;cursor:default;}
+  .ctx-row.disabled:hover{background:none;}
+  .ctx-sep{height:1px;background:rgba(0,0,0,.08);margin:4px 6px;}
+  #ctx-sub{position:absolute;left:100%;top:0;background:var(--surface);backdrop-filter:blur(24px);
+    border-radius:8px;box-shadow:var(--shadow);padding:5px;min-width:140px;display:none;
+    border:1px solid rgba(255,255,255,.5);}
+
+  /* ---------- windows ---------- */
+  .win{position:absolute;background:#fdfdfd;border-radius:8px;box-shadow:var(--shadow);
+    overflow:hidden;display:flex;flex-direction:column;min-width:300px;min-height:200px;
+    border:1px solid rgba(0,0,0,.08);}
+  .win .titlebar{height:38px;background:#f3f3f3;display:flex;align-items:center;padding:0 0 0 10px;
+    cursor:grab;user-select:none;border-bottom:1px solid rgba(0,0,0,.06);flex:none;}
+  .win .titlebar:active{cursor:grabbing;}
+  .win .titlebar .app-glyph{font-size:15px;margin-right:8px;}
+  .win .titlebar .app-title{font-size:12.5px;flex:1;color:#333;}
+  .win .wctrl{width:44px;height:38px;display:flex;align-items:center;justify-content:center;
+    cursor:pointer;font-size:11px;color:#333;}
+  .win .wctrl:hover{background:rgba(0,0,0,.08);}
+  .win .wctrl.close:hover{background:#e81123;color:#fff;}
+  .win .body{flex:1;overflow:auto;position:relative;}
+  .win.focused{box-shadow:0 12px 34px rgba(0,0,0,.35);}
+
+  /* explorer */
+  .explorer{display:flex;height:100%;font-size:13px;}
+  .explorer .side{width:150px;background:#f7f7f7;border-right:1px solid #eaeaea;padding:10px 0;flex:none;}
+  .explorer .side div{padding:7px 14px;cursor:pointer;color:#333;}
+  .explorer .side div:hover{background:#ececec;}
+  .explorer .main{flex:1;padding:16px;display:grid;grid-template-columns:repeat(auto-fill,84px);gap:14px;align-content:start;}
+  .file-icon{text-align:center;cursor:default;}
+  .file-icon .glyph{font-size:34px;}
+  .file-icon .lbl{font-size:11.5px;margin-top:2px;color:#333;}
+
+  /* settings */
+  .settings{display:flex;height:100%;font-size:13px;}
+  .settings .side{width:170px;background:#f7f7f7;border-right:1px solid #eaeaea;padding:12px 0;flex:none;}
+  .settings .side div{padding:8px 14px;cursor:pointer;color:#333;border-radius:6px;margin:0 6px;}
+  .settings .side div:hover, .settings .side div.sel{background:#e6e6e6;}
+  .settings .main{flex:1;padding:20px 24px;overflow:auto;}
+  .settings .row{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #eee;}
+  .toggle{width:40px;height:22px;border-radius:11px;background:#ccc;position:relative;cursor:pointer;flex:none;transition:background .2s;}
+  .toggle.on{background:var(--win-blue);}
+  .toggle .knob{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 2px rgba(0,0,0,.3);}
+  .toggle.on .knob{left:20px;}
+
+  /* recycle bin */
+  .recycle{padding:16px;font-size:13px;}
+  .recycle .items{display:grid;grid-template-columns:repeat(auto-fill,84px);gap:14px;margin-bottom:16px;min-height:70px;}
+  .btn{background:var(--win-blue);color:#fff;border:none;padding:8px 16px;border-radius:5px;font-size:13px;cursor:pointer;}
+  .btn:hover{background:var(--win-blue-dark);}
+  .btn:disabled{background:#ccc;cursor:default;}
+
+  /* notepad */
+  .notepad textarea{width:100%;height:100%;border:none;outline:none;resize:none;padding:12px;font-family:Consolas,monospace;font-size:14px;}
+
+  /* edge */
+  .edge{height:100%;display:flex;flex-direction:column;}
+  .edge .bar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#f3f3f3;border-bottom:1px solid #eaeaea;flex:none;}
+  .edge .addr{flex:1;background:#fff;border:1px solid #ddd;border-radius:14px;padding:6px 14px;font-size:12px;color:#555;}
+  .edge .page{flex:1;background:linear-gradient(160deg,#f3f6fb,#e8edf5);padding:30px;overflow:auto;}
+  .edge .page h2{color:#333;}
+  .edge .page p{color:#666;font-size:13px;line-height:1.6;max-width:480px;}
+
+  /* ---------- start menu ---------- */
+  #start-menu{position:absolute;left:8px;bottom:56px;width:560px;max-height:560px;
+    background:var(--surface);backdrop-filter:blur(28px);border-radius:12px;box-shadow:var(--shadow);
+    z-index:1200;display:none;padding:24px;border:1px solid rgba(255,255,255,.5);}
+  #start-menu h2{font-size:12px;color:var(--text-secondary);margin:0 0 12px;font-weight:600;letter-spacing:.3px;}
+  #pinned-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px;}
+  .pin-app{padding:14px 6px;border-radius:8px;text-align:center;cursor:pointer;}
+  .pin-app:hover{background:rgba(0,0,0,.06);}
+  .pin-app .glyph{font-size:26px;display:block;margin-bottom:6px;}
+  .pin-app .lbl{font-size:12px;color:#333;}
+  #start-footer{display:flex;align-items:center;justify-content:space-between;margin-top:18px;padding-top:14px;border-top:1px solid rgba(0,0,0,.08);}
+  .user-chip{display:flex;align-items:center;gap:8px;font-size:13px;color:#333;}
+  .avatar{width:30px;height:30px;border-radius:50%;background:var(--win-blue);color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;}
+  .power-btn{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:15px;}
+  .power-btn:hover{background:rgba(0,0,0,.07);}
+
+  /* ---------- search flyout ---------- */
+  #search-flyout{position:absolute;left:0;bottom:52px;width:360px;background:var(--surface);
+    backdrop-filter:blur(28px);border-radius:10px;box-shadow:var(--shadow);z-index:1200;display:none;
+    padding:10px;border:1px solid rgba(255,255,255,.5);}
+  .search-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:6px;cursor:pointer;}
+  .search-row:hover{background:rgba(0,0,0,.06);}
+  .search-row .glyph{font-size:20px;}
+  .search-row .txt{font-size:13px;color:#333;}
+  #search-empty{font-size:12px;color:var(--text-secondary);padding:10px;}
+
+  /* ---------- taskbar ---------- */
+  #taskbar{position:absolute;left:0;right:0;bottom:0;height:52px;background:var(--taskbar-bg);
+    backdrop-filter:blur(24px);display:flex;align-items:center;justify-content:center;gap:4px;
+    z-index:1000;border-top:1px solid rgba(255,255,255,.3);}
+  #tb-left-spacer{position:absolute;left:10px;display:flex;align-items:center;gap:6px;}
+  .tb-btn{width:42px;height:42px;border-radius:6px;display:flex;align-items:center;justify-content:center;
+    cursor:pointer;font-size:19px;position:relative;}
+  .tb-btn:hover{background:rgba(0,0,0,.08);}
+  .tb-btn.win-logo{font-size:20px;}
+  #tb-search{width:230px;height:36px;border-radius:18px;background:rgba(255,255,255,.6);
+    display:flex;align-items:center;padding:0 12px;gap:8px;font-size:12.5px;color:#555;cursor:text;position:relative;}
+  #tb-search input{border:none;background:transparent;outline:none;font-size:12.5px;flex:1;color:#111;}
+  #tb-running{display:flex;gap:4px;margin-left:6px;}
+  .tb-running-btn{width:42px;height:42px;border-radius:6px;display:flex;align-items:center;justify-content:center;
+    font-size:18px;cursor:pointer;position:relative;}
+  .tb-running-btn:hover{background:rgba(0,0,0,.08);}
+  .tb-running-btn.active-app::after{content:"";position:absolute;bottom:3px;left:50%;transform:translateX(-50%);
+    width:16px;height:3px;border-radius:2px;background:var(--win-blue);}
+  #tb-right{position:absolute;right:14px;display:flex;align-items:center;gap:12px;font-size:12px;color:#333;}
+
+  ::-webkit-scrollbar{width:9px;height:9px;}
+  ::-webkit-scrollbar-thumb{background:rgba(0,0,0,.22);border-radius:5px;}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div id="desktop-icons">
+    <div class="d-icon" data-open="explorer" id="icon-thispc">
+      <span class="glyph">🖥️</span><span class="lbl">This PC</span>
+    </div>
+    <div class="d-icon" data-open="recycle" id="icon-recycle">
+      <span class="glyph">🗑️</span><span class="lbl">Recycle Bin</span>
+    </div>
+  </div>
+
+  <!-- context menu -->
+  <div id="ctx-menu">
+    <div class="ctx-row" id="ctx-view">View <span>›</span></div>
+    <div class="ctx-row" id="ctx-sort">Sort by <span>›</span></div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-row" id="ctx-new">
+      New <span>›</span>
+      <div id="ctx-sub">
+        <div class="ctx-row" id="ctx-new-folder">📁 Folder</div>
+        <div class="ctx-row disabled">📄 Text Document</div>
+      </div>
+    </div>
+    <div class="ctx-row disabled">Display settings</div>
+    <div class="ctx-row" id="ctx-personalize">Personalize</div>
+  </div>
+
+  <!-- toast -->
+  <div id="toast"></div>
+
+  <!-- start menu -->
+  <div id="start-menu">
+    <h2>Pinned</h2>
+    <div id="pinned-grid">
+      <div class="pin-app" data-open="explorer"><span class="glyph">🗂️</span><span class="lbl">File Explorer</span></div>
+      <div class="pin-app" data-open="settings"><span class="glyph">⚙️</span><span class="lbl">Settings</span></div>
+      <div class="pin-app" data-open="notepad"><span class="glyph">📝</span><span class="lbl">Notepad</span></div>
+      <div class="pin-app" data-open="edge"><span class="glyph">🌐</span><span class="lbl">Edge</span></div>
+      <div class="pin-app" data-open="recycle"><span class="glyph">🗑️</span><span class="lbl">Recycle Bin</span></div>
+      <div class="pin-app" data-open="calc"><span class="glyph">🧮</span><span class="lbl">Calculator</span></div>
+    </div>
+    <div id="start-footer">
+      <div class="user-chip"><div class="avatar">U</div>Student</div>
+      <div class="power-btn" title="Power">⏻</div>
+    </div>
+  </div>
+
+  <!-- search flyout -->
+  <div id="search-flyout">
+    <div id="search-results"></div>
+  </div>
+
+  <!-- windows get injected here -->
+  <div id="windows-layer"></div>
+
+  <!-- taskbar -->
+  <div id="taskbar">
+    <div id="tb-left-spacer">
+      <div class="tb-btn win-logo" id="start-btn" title="Start">⊞</div>
+      <div id="tb-search">
+        <span>🔍</span>
+        <input id="search-input" placeholder="Type here to search" autocomplete="off">
+      </div>
+    </div>
+    <div id="tb-running"></div>
+    <div id="tb-right">
+      <span id="clock">10:24 AM</span>
+    </div>
+  </div>
+
+  <!-- quest panel -->
+  <div id="quest">
+    <header>
+      <h1>Windows Basics — Quest Log</h1>
+      <div id="progress-track"><div id="progress-fill"></div></div>
+      <div id="progress-label">0 / 0 complete</div>
+    </header>
+    <div id="quest-list"></div>
+    <div id="finale">
+      🎉 <strong>You did it!</strong> You just practiced the exact moves you'll use every day on a real Windows laptop: the Start menu, search, File Explorer, Settings, window controls, snapping, and the Recycle Bin. Nothing here can break a real computer — go try it for real with confidence.
+    </div>
+  </div>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+  const appEl = document.getElementById('app');
+  const winLayer = document.getElementById('windows-layer');
+
+  /* ================= TASKS ================= */
+  const tasks = [
+    {id:'start',    label:'Open the Start menu',            hint:'Click the Windows logo in the bottom-left corner.', target:'#start-btn', done:false},
+    {id:'search',   label:'Search for an app',               hint:'Click the search box on the taskbar, type "notepad", then pick the result.', target:'#tb-search', done:false},
+    {id:'explorer', label:'Open File Explorer',               hint:'Use the Start menu, the taskbar, or the "This PC" desktop icon.', target:'#icon-thispc', done:false},
+    {id:'settings', label:'Open Settings',                    hint:'Find it in the Start menu.', target:'#start-btn', done:false},
+    {id:'rightclick',label:'Right-click an empty part of the desktop', hint:'Right-click anywhere on the blue background to open a menu.', target:'#app', done:false},
+    {id:'newfolder',label:'Create a new folder',              hint:'In that right-click menu, go to New → Folder.', target:null, done:false},
+    {id:'move',     label:'Move a window by its title bar',   hint:'Open any app, then drag its top bar to a new spot.', target:null, done:false},
+    {id:'snap',     label:'Snap a window to one side',        hint:'Drag a window\'s title bar all the way to the left or right edge of the screen.', target:null, done:false},
+    {id:'minimize', label:'Minimize a window, then bring it back', hint:'Click the — button, then click its icon in the taskbar to restore it.', target:null, done:false},
+    {id:'close',    label:'Close a window',                   hint:'Click the ✕ button in the top-right of any window.', target:null, done:false},
+    {id:'empty',    label:'Empty the Recycle Bin',             hint:'Open the Recycle Bin, then click "Empty Recycle Bin".', target:'#icon-recycle', done:false},
+  ];
+
+  function renderQuest(){
+    const list = document.getElementById('quest-list');
+    list.innerHTML='';
+    let currentAssigned=false;
+    tasks.forEach(t=>{
+      const row=document.createElement('div');
+      row.className='quest-item'+(t.done?' done':'');
+      if(!t.done && !currentAssigned){ row.classList.add('active'); currentAssigned=true; }
+      row.innerHTML = `<div class="chk">${t.done?'✓':''}</div>
+        <div style="flex:1">
+          <div class="t">${t.label}</div>
+          ${(!t.done && row.classList.contains('active')) ? `<div class="hint">${t.hint}</div>` : ''}
+        </div>`;
+      list.appendChild(row);
+    });
+    const doneCount = tasks.filter(t=>t.done).length;
+    document.getElementById('progress-fill').style.width = (doneCount/tasks.length*100)+'%';
+    document.getElementById('progress-label').textContent = `${doneCount} / ${tasks.length} complete`;
+
+    // highlight current target
+    document.querySelectorAll('.quest-target').forEach(e=>e.classList.remove('quest-target'));
+    const current = tasks.find(t=>!t.done);
+    if(current && current.target){
+      const el = document.querySelector(current.target);
+      if(el) el.classList.add('quest-target');
+    }
+    if(doneCount===tasks.length){
+      document.getElementById('finale').style.display='block';
+      celebrate();
+    }
+  }
+
+  function completeTask(id){
+    const t = tasks.find(x=>x.id===id);
+    if(t && !t.done){
+      t.done=true;
+      showToast('✔ Skill unlocked: ' + t.label);
+      renderQuest();
+    }
+  }
+
+  function showToast(msg){
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(()=>el.classList.remove('show'), 2200);
+  }
+
+  function celebrate(){
+    for(let i=0;i<40;i++){
+      const c = document.createElement('div');
+      const colors=['#0078D4','#60CDFF','#FFD966','#7ED957','#FF6B6B'];
+      c.style.cssText = `position:absolute;top:-10px;left:${Math.random()*100}%;width:8px;height:8px;
+        background:${colors[Math.floor(Math.random()*colors.length)]};z-index:3000;border-radius:2px;
+        transform:rotate(${Math.random()*360}deg);pointer-events:none;`;
+      appEl.appendChild(c);
+      const dur = 2200+Math.random()*1600;
+      c.animate([
+        {transform:`translateY(0) rotate(0deg)`, opacity:1},
+        {transform:`translateY(${window.innerHeight}px) rotate(${360+Math.random()*360}deg)`, opacity:0.2}
+      ],{duration:dur, easing:'ease-in'});
+      setTimeout(()=>c.remove(), dur);
+    }
+  }
+
+  /* ================= CLOCK ================= */
+  function tickClock(){
+    const d = new Date();
+    let h = d.getHours(); const m = d.getMinutes();
+    const ampm = h>=12?'PM':'AM';
+    h = h%12; if(h===0) h=12;
+    document.getElementById('clock').textContent = `${h}:${m.toString().padStart(2,'0')} ${ampm}`;
+  }
+  tickClock(); setInterval(tickClock, 15000);
+
+  /* ================= WINDOW MANAGEMENT ================= */
+  let zTop = 10;
+  let winCount = 0;
+  const openWindows = {}; // id -> {el, taskbarBtn, minimized}
+
+  const APP_DEFS = {
+    explorer: {title:'File Explorer', glyph:'🗂️', w:620, h:420, body: buildExplorer},
+    settings: {title:'Settings', glyph:'⚙️', w:600, h:440, body: buildSettings},
+    recycle:  {title:'Recycle Bin', glyph:'🗑️', w:460, h:340, body: buildRecycle},
+    notepad:  {title:'Untitled - Notepad', glyph:'📝', w:480, h:380, body: buildNotepad},
+    edge:     {title:'New tab - Edge', glyph:'🌐', w:640, h:440, body: buildEdge},
+    calc:     {title:'Calculator', glyph:'🧮', w:300, h:400, body: buildCalc},
+  };
+
+  function openApp(kind){
+    const existingId = Object.keys(openWindows).find(k=>openWindows[k].kind===kind && !openWindows[k].closed);
+    if(existingId){
+      restoreWindow(existingId);
+      focusWindow(existingId);
+      return existingId;
+    }
+    const def = APP_DEFS[kind];
+    winCount++;
+    const id = 'win-'+winCount;
+    const el = document.createElement('div');
+    el.className='win focused';
+    const left = 90 + (winCount%5)*30;
+    const top = 60 + (winCount%5)*26;
+    el.style.left=left+'px'; el.style.top=top+'px';
+    el.style.width=def.w+'px'; el.style.height=def.h+'px';
+    el.style.zIndex = ++zTop;
+    el.innerHTML = `
+      <div class="titlebar" data-drag>
+        <span class="app-glyph">${def.glyph}</span>
+        <span class="app-title">${def.title}</span>
+        <div class="wctrl minimize" title="Minimize">—</div>
+        <div class="wctrl maximize" title="Maximize">▢</div>
+        <div class="wctrl close" title="Close">✕</div>
+      </div>
+      <div class="body"></div>
+    `;
+    winLayer.appendChild(el);
+    def.body(el.querySelector('.body'), id);
+
+    // taskbar running button
+    const tbBtn = document.createElement('div');
+    tbBtn.className='tb-running-btn active-app';
+    tbBtn.textContent = def.glyph;
+    tbBtn.title = def.title;
+    document.getElementById('tb-running').appendChild(tbBtn);
+
+    openWindows[id] = {el, tbBtn, kind, minimized:false, closed:false, maximized:false, prevRect:null};
+
+    // interactions
+    el.addEventListener('mousedown', ()=>focusWindow(id));
+    el.querySelector('.titlebar').addEventListener('mousedown', (e)=>startDrag(e, id));
+    el.querySelector('.titlebar').addEventListener('dblclick', ()=>toggleMaximize(id));
+    el.querySelector('.wctrl.minimize').addEventListener('click', (e)=>{e.stopPropagation(); minimizeWindow(id);});
+    el.querySelector('.wctrl.maximize').addEventListener('click', (e)=>{e.stopPropagation(); toggleMaximize(id);});
+    el.querySelector('.wctrl.close').addEventListener('click', (e)=>{e.stopPropagation(); closeWindow(id);});
+    tbBtn.addEventListener('click', ()=>{
+      if(openWindows[id].minimized){ restoreWindow(id); focusWindow(id); }
+      else if(getZ(id) === zTop){ minimizeWindow(id); }
+      else { focusWindow(id); }
+    });
+
+    focusWindow(id);
+    if(kind==='explorer') completeTask('explorer');
+    if(kind==='settings') completeTask('settings');
+    if(kind==='recycle') {} // completion handled on empty
+    renderQuest();
+    return id;
+  }
+
+  function getZ(id){ return parseInt(openWindows[id].el.style.zIndex||0); }
+
+  function focusWindow(id){
+    document.querySelectorAll('.win').forEach(w=>w.classList.remove('focused'));
+    document.querySelectorAll('.tb-running-btn').forEach(b=>b.classList.remove('active-app'));
+    const w = openWindows[id];
+    if(!w || w.closed) return;
+    w.el.style.zIndex = ++zTop;
+    w.el.classList.add('focused');
+    w.tbBtn.classList.add('active-app');
+  }
+
+  function minimizeWindow(id){
+    const w = openWindows[id];
+    w.el.style.display='none';
+    w.minimized=true;
+    w.tbBtn.classList.remove('active-app');
+    completeTask('minimize'); // first half; restoring completes fully via restoreWindow flag
+  }
+  function restoreWindow(id){
+    const w = openWindows[id];
+    w.el.style.display='flex';
+    if(w.minimized){
+      w.minimized=false;
+      if(tasks.find(t=>t.id==='minimize').done){
+        showToast('✔ Window restored from taskbar');
+      }
+    }
+  }
+
+  function toggleMaximize(id){
+    const w = openWindows[id];
+    const el = w.el;
+    if(!w.maximized){
+      w.prevRect = {left:el.style.left, top:el.style.top, width:el.style.width, height:el.style.height};
+      el.style.left='0px'; el.style.top='0px';
+      el.style.width='100%'; el.style.height='calc(100% - 52px)';
+      el.style.borderRadius='0';
+      w.maximized=true;
+    } else {
+      Object.assign(el.style, w.prevRect);
+      el.style.borderRadius='8px';
+      w.maximized=false;
+    }
+    focusWindow(id);
+  }
+
+  function closeWindow(id){
+    const w = openWindows[id];
+    w.el.remove();
+    w.tbBtn.remove();
+    w.closed=true;
+    completeTask('close');
+  }
+
+  // dragging + snapping
+  let drag = null;
+  function startDrag(e, id){
+    if(e.target.closest('.wctrl')) return;
+    focusWindow(id);
+    const w = openWindows[id];
+    if(w.maximized) return; // keep simple: don't drag maximized windows
+    const rect = w.el.getBoundingClientRect();
+    drag = {id, offX: e.clientX-rect.left, offY: e.clientY-rect.top, moved:false};
+    document.addEventListener('mousemove', onDragMove);
+    document.addEventListener('mouseup', onDragEnd);
+  }
+  function onDragMove(e){
+    if(!drag) return;
+    const w = openWindows[drag.id];
+    let nx = e.clientX-drag.offX, ny = e.clientY-drag.offY;
+    ny = Math.max(0, ny);
+    w.el.style.left = nx+'px';
+    w.el.style.top = ny+'px';
+    if(Math.abs(e.movementX)+Math.abs(e.movementY) > 0) drag.moved = true;
+    drag.lastX = e.clientX;
+  }
+  function onDragEnd(e){
+    document.removeEventListener('mousemove', onDragMove);
+    document.removeEventListener('mouseup', onDragEnd);
+    if(drag && drag.moved){
+      completeTask('move');
+      const w = openWindows[drag.id];
+      const x = e.clientX;
+      const winW = window.innerWidth;
+      if(x <= 4){
+        w.el.style.left='0px'; w.el.style.top='0px';
+        w.el.style.width='50%'; w.el.style.height='calc(100% - 52px)';
+        completeTask('snap');
+        showToast('🧲 Window snapped left');
+      } else if(x >= winW-4){
+        w.el.style.left='50%'; w.el.style.top='0px';
+        w.el.style.width='50%'; w.el.style.height='calc(100% - 52px)';
+        completeTask('snap');
+        showToast('🧲 Window snapped right');
+      }
+    }
+    drag = null;
+  }
+
+  /* ================= APP BODIES ================= */
+  function buildExplorer(body){
+    body.innerHTML = `
+      <div class="explorer">
+        <div class="side">
+          <div>💻 This PC</div>
+          <div>🖥️ Desktop</div>
+          <div>📄 Documents</div>
+          <div>⬇️ Downloads</div>
+          <div>🖼️ Pictures</div>
+          <div>🗑️ Recycle Bin</div>
+        </div>
+        <div class="main">
+          <div class="file-icon"><div class="glyph">📁</div><div class="lbl">Documents</div></div>
+          <div class="file-icon"><div class="glyph">📁</div><div class="lbl">Pictures</div></div>
+          <div class="file-icon"><div class="glyph">📁</div><div class="lbl">Music</div></div>
+          <div class="file-icon"><div class="glyph">📄</div><div class="lbl">Report.docx</div></div>
+          <div class="file-icon"><div class="glyph">🖼️</div><div class="lbl">Photo.png</div></div>
+        </div>
+      </div>`;
+  }
+
+  function buildSettings(body){
+    body.innerHTML = `
+      <div class="settings">
+        <div class="side">
+          <div class="sel">🖥️ System</div>
+          <div>🎨 Personalization</div>
+          <div>📶 Network</div>
+          <div>👤 Accounts</div>
+          <div>📱 Apps</div>
+        </div>
+        <div class="main">
+          <div class="row"><span>Dark mode</span><div class="toggle" id="dark-toggle"><div class="knob"></div></div></div>
+          <div class="row"><span>Wi-Fi</span><div class="toggle on"><div class="knob"></div></div></div>
+          <div class="row"><span>Notifications</span><div class="toggle on"><div class="knob"></div></div></div>
+          <div class="row"><span>Bluetooth</span><div class="toggle"><div class="knob"></div></div></div>
+        </div>
+      </div>`;
+    body.querySelectorAll('.toggle').forEach(t=>{
+      if(t.id!=='dark-toggle'){
+        t.addEventListener('click', ()=>t.classList.toggle('on'));
+      }
+    });
+    const dt = body.querySelector('#dark-toggle');
+    dt.addEventListener('click', ()=>{
+      dt.classList.toggle('on');
+      appEl.classList.toggle('dark');
+    });
+  }
+
+  let recycleEmptied = false;
+  function buildRecycle(body){
+    body.innerHTML = `
+      <div class="recycle">
+        <div class="items" id="rb-items">
+          <div class="file-icon"><div class="glyph">📄</div><div class="lbl">old_notes.txt</div></div>
+          <div class="file-icon"><div class="glyph">🖼️</div><div class="lbl">meme.jpg</div></div>
+          <div class="file-icon"><div class="glyph">📁</div><div class="lbl">temp</div></div>
+        </div>
+        <button class="btn" id="rb-empty" ${recycleEmptied?'disabled':''}>Empty Recycle Bin</button>
+      </div>`;
+    if(recycleEmptied){
+      body.querySelector('#rb-items').innerHTML = `<div style="color:#999;font-size:12px;">Recycle Bin is empty.</div>`;
+    }
+    body.querySelector('#rb-empty').addEventListener('click', (e)=>{
+      recycleEmptied = true;
+      body.querySelector('#rb-items').innerHTML = `<div style="color:#999;font-size:12px;">Recycle Bin is empty.</div>`;
+      e.target.disabled = true;
+      completeTask('empty');
+    });
+  }
+
+  function buildNotepad(body){
+    body.innerHTML = `<div class="notepad"><textarea placeholder="Type something..."></textarea></div>`;
+  }
+
+  function buildEdge(body){
+    body.innerHTML = `
+      <div class="edge">
+        <div class="bar"><div class="addr">🔒 bing.com</div></div>
+        <div class="page">
+          <h2>Hi there 👋</h2>
+          <p>This is a pretend web page just so you can see what a browser window looks like. In real life this is where you'd read news, watch videos, or search for anything.</p>
+        </div>
+      </div>`;
+  }
+
+  function buildCalc(body){
+    body.innerHTML = `
+      <div style="padding:14px;font-size:13px;">
+        <div style="background:#f1f1f1;border-radius:6px;padding:14px;text-align:right;font-size:26px;margin-bottom:10px;" id="calc-disp">0</div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
+          ${['7','8','9','÷','4','5','6','×','1','2','3','−','0','.','=','+'].map(k=>`<button class="btn" style="background:#e9e9e9;color:#222;" data-k="${k}">${k}</button>`).join('')}
+        </div>
+      </div>`;
+    let expr='';
+    const disp = body.querySelector('#calc-disp');
+    body.querySelectorAll('[data-k]').forEach(b=>{
+      b.addEventListener('click', ()=>{
+        const k=b.dataset.k;
+        if(k==='='){
+          try{ disp.textContent = eval(expr.replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-')); }
+          catch(e){ disp.textContent='Error'; }
+          expr='';
+        } else {
+          expr+=k; disp.textContent=expr;
+        }
+      });
+    });
+  }
+
+  /* ================= START MENU ================= */
+  const startMenu = document.getElementById('start-menu');
+  const startBtn = document.getElementById('start-btn');
+  startBtn.addEventListener('click', (e)=>{
+    e.stopPropagation();
+    const willShow = startMenu.style.display !== 'block';
+    closeAllFlyouts();
+    if(willShow){
+      startMenu.style.display='block';
+      completeTask('start');
+    }
+  });
+  startMenu.querySelectorAll('[data-open]').forEach(el=>{
+    el.addEventListener('click', ()=>{
+      openApp(el.dataset.open);
+      startMenu.style.display='none';
+    });
+  });
+
+  /* ================= SEARCH ================= */
+  const searchInput = document.getElementById('search-input');
+  const searchFlyout = document.getElementById('search-flyout');
+  const searchResults = document.getElementById('search-results');
+  const searchCatalog = [
+    {kind:'notepad', glyph:'📝', name:'Notepad'},
+    {kind:'explorer', glyph:'🗂️', name:'File Explorer'},
+    {kind:'settings', glyph:'⚙️', name:'Settings'},
+    {kind:'edge', glyph:'🌐', name:'Edge'},
+    {kind:'calc', glyph:'🧮', name:'Calculator'},
+    {kind:'recycle', glyph:'🗑️', name:'Recycle Bin'},
+  ];
+  searchInput.addEventListener('focus', ()=>{ closeStartAndCtx(); searchFlyout.style.display='block'; renderSearch(''); });
+  searchInput.addEventListener('input', (e)=>renderSearch(e.target.value));
+  searchInput.addEventListener('click', (e)=>e.stopPropagation());
+  function renderSearch(q){
+    q=q.trim().toLowerCase();
+    const matches = q ? searchCatalog.filter(a=>a.name.toLowerCase().includes(q)) : searchCatalog;
+    if(matches.length===0){
+      searchResults.innerHTML = `<div id="search-empty">No results for "${q}"</div>`;
+      return;
+    }
+    searchResults.innerHTML = matches.map(a=>`
+      <div class="search-row" data-open="${a.kind}"><span class="glyph">${a.glyph}</span><span class="txt">${a.name}</span></div>
+    `).join('');
+    searchResults.querySelectorAll('[data-open]').forEach(el=>{
+      el.addEventListener('click', ()=>{
+        openApp(el.dataset.open);
+        searchFlyout.style.display='none';
+        searchInput.value='';
+        completeTask('search');
+      });
+    });
+  }
+
+  /* ================= DESKTOP ICONS ================= */
+  document.querySelectorAll('.d-icon[data-open]').forEach(el=>{
+    el.addEventListener('click', (e)=>{
+      document.querySelectorAll('.d-icon').forEach(i=>i.classList.remove('selected'));
+      el.classList.add('selected');
+    });
+    el.addEventListener('dblclick', ()=>openApp(el.dataset.open));
+  });
+
+  /* ================= RIGHT-CLICK CONTEXT MENU ================= */
+  const ctxMenu = document.getElementById('ctx-menu');
+  const ctxSub = document.getElementById('ctx-sub');
+  let folderCount = 0;
+
+  appEl.addEventListener('contextmenu', (e)=>{
+    if(e.target.closest('.win')) return; // don't hijack inside windows
+    e.preventDefault();
+    closeAllFlyouts();
+    ctxMenu.style.left = e.clientX+'px';
+    ctxMenu.style.top = e.clientY+'px';
+    ctxMenu.style.display='block';
+    ctxSub.style.display='none';
+    completeTask('rightclick');
+  });
+  document.getElementById('ctx-new').addEventListener('mouseenter', ()=>{ ctxSub.style.display='block'; });
+  document.getElementById('ctx-new').addEventListener('mouseleave', ()=>{ ctxSub.style.display='none'; });
+  document.getElementById('ctx-new-folder').addEventListener('click', ()=>{
+    createDesktopFolder();
+    ctxMenu.style.display='none';
+    completeTask('newfolder');
+  });
+  document.getElementById('ctx-personalize').addEventListener('click', ()=>{
+    ctxMenu.style.display='none';
+    openApp('settings');
+  });
+
+  function createDesktopFolder(){
+    folderCount++;
+    const wrap = document.createElement('div');
+    wrap.className='d-icon';
+    wrap.innerHTML = `<span class="glyph">📁</span><span class="lbl">New folder${folderCount>1?' ('+folderCount+')':''}</span>`;
+    document.getElementById('desktop-icons').appendChild(wrap);
+    // immediate rename mode, authentic to real Windows behavior
+    const lbl = wrap.querySelector('.lbl');
+    const input = document.createElement('input');
+    input.className='rename';
+    input.value = lbl.textContent;
+    lbl.replaceWith(input);
+    input.focus(); input.select();
+    function commit(){
+      const span=document.createElement('span');
+      span.className='lbl';
+      span.textContent = input.value.trim() || 'New folder';
+      input.replaceWith(span);
+    }
+    input.addEventListener('keydown', (e)=>{ if(e.key==='Enter') commit(); });
+    input.addEventListener('blur', commit);
+  }
+
+  /* ================= GLOBAL CLOSE HANDLERS ================= */
+  function closeAllFlyouts(){
+    startMenu.style.display='none';
+    searchFlyout.style.display='none';
+    ctxMenu.style.display='none';
+    ctxSub.style.display='none';
+  }
+  function closeStartAndCtx(){
+    startMenu.style.display='none';
+    ctxMenu.style.display='none';
+    ctxSub.style.display='none';
+  }
+  document.addEventListener('click', (e)=>{
+    if(!e.target.closest('#start-menu') && !e.target.closest('#start-btn')) startMenu.style.display='none';
+    if(!e.target.closest('#tb-search') && !e.target.closest('#search-flyout')) searchFlyout.style.display='none';
+    if(!e.target.closest('#ctx-menu')) { ctxMenu.style.display='none'; ctxSub.style.display='none'; }
+    if(!e.target.closest('.d-icon')) document.querySelectorAll('.d-icon').forEach(i=>i.classList.remove('selected'));
+  });
+
+  renderQuest();
+})();
+</script>
+</body>
+</html>
